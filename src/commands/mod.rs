@@ -59,14 +59,14 @@ pub fn require_permission(sender: &CommandSender, server: &Server, node: &str) -
     false
 }
 
-/// Verifies group-targeted permission (`cmd_node` or `perms.use` + `perms.group.<group>`).
+/// Verifies group-targeted permission (`cmd_node` or `perms:use` + `perms:group.<group>`).
 pub fn require_group_permission(
     sender: &CommandSender,
     server: &Server,
     cmd_node: &str,
     group: &str,
 ) -> bool {
-    let group_node = format!("perms.group.{}", group.trim().to_ascii_lowercase());
+    let group_node = format!("perms:group.{}", group.trim().to_ascii_lowercase());
     if sender.is_console()
         || sender.has_permission(server, cmd_node)
         || (sender.has_permission(server, PERM_USE) && sender.has_permission(server, &group_node))

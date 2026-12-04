@@ -90,21 +90,21 @@ pub struct PluginPermissionSpec {
     pub children: &'static [&'static str],
 }
 
-pub const PERM_WILDCARD: &str = "perms.*";
-pub const PERM_ADMIN: &str = "perms.admin";
-pub const PERM_USE: &str = "perms.use";
-pub const PERM_GROUP_WILDCARD: &str = "perms.group.*";
-pub const PERM_COMMAND_WILDCARD: &str = "perms.command.*";
-pub const PERM_COMMAND_ADD: &str = "perms.command.add";
-pub const PERM_COMMAND_DEL: &str = "perms.command.del";
-pub const PERM_COMMAND_SET: &str = "perms.command.set";
-pub const PERM_COMMAND_INFO: &str = "perms.command.info";
-pub const PERM_COMMAND_CHECK: &str = "perms.command.check";
-pub const PERM_WEB_WILDCARD: &str = "perms.web.*";
-pub const PERM_WEB_START: &str = "perms.web.start";
-pub const PERM_WEB_STOP: &str = "perms.web.stop";
-pub const PERM_WEB_STATUS: &str = "perms.web.status";
-pub const PERM_WEB_RELOAD: &str = "perms.web.reload";
+pub const PERM_WILDCARD: &str = "perms:*";
+pub const PERM_ADMIN: &str = "perms:admin";
+pub const PERM_USE: &str = "perms:use";
+pub const PERM_GROUP_WILDCARD: &str = "perms:group.*";
+pub const PERM_COMMAND_WILDCARD: &str = "perms:command.*";
+pub const PERM_COMMAND_ADD: &str = "perms:command.add";
+pub const PERM_COMMAND_DEL: &str = "perms:command.del";
+pub const PERM_COMMAND_SET: &str = "perms:command.set";
+pub const PERM_COMMAND_INFO: &str = "perms:command.info";
+pub const PERM_COMMAND_CHECK: &str = "perms:command.check";
+pub const PERM_WEB_WILDCARD: &str = "perms:web.*";
+pub const PERM_WEB_START: &str = "perms:web.start";
+pub const PERM_WEB_STOP: &str = "perms:web.stop";
+pub const PERM_WEB_STATUS: &str = "perms:web.status";
+pub const PERM_WEB_RELOAD: &str = "perms:web.reload";
 
 /// Plugin-owned permissions registered with `PermissionDefault::Op(PermissionLevel::Four)`,
 /// ordered leaves-first so parent `children` reference already-registered nodes.
@@ -116,7 +116,7 @@ pub const PLUGIN_PERMISSIONS: &[PluginPermissionSpec] = &[
     },
     PluginPermissionSpec {
         node: PERM_GROUP_WILDCARD,
-        description: "Allows managing any group via /perms (or grant perms.group.<name>)",
+        description: "Allows managing any group via /perms (or grant perms:group.<name>)",
         children: &[],
     },
     PluginPermissionSpec {

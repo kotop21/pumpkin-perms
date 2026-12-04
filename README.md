@@ -14,7 +14,7 @@
 ## Runtime Overview
 
 - **Commands**: `/perms`, `/perm`, `/p`
-- **Permissions**: `perms.admin`, `perms.use`, `perms.group.<name>`, `perms.command.*`, `perms.web.*`
+- **Permissions**: `perms:admin`, `perms:use`, `perms:group.<name>`, `perms:command.*`, `perms:web.*`
 - **Config & Data**: `config/perms.toml` (`[perms]` section), `plugins/perms/` (or Pumpkin data dir), and `PERMS_*` environment overrides (`PERMS_BIND_IP`, `PERMS_PORT`, `PERMS_DATA_DIR`, `PERMS_MAX_AUDIT_ENTRIES`)
 
 ## Build

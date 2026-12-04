@@ -4,7 +4,7 @@
 
 ### Схема нейминга
 - **Внешнее имя / бренд**: **`Pumpkin Perms`**, пакет/репозиторий **`pumpkin-perms`**, артефакт **`pumpkin-perms.wasm`**, заголовок Web UI и README (`# Pumpkin Perms`).
-- **Внутренний рантайм-ID**: **`perms`** (`PluginMetadata.name = "perms"`), лог/чат-префикс **`[Perms]`**, команды **`/perms`**, **`/perm`**, **`/p`**, папки **`plugins/perms/`** и конфиг **`config/perms.toml`**, права **`perms.admin`**, **`perms.use`**, **`perms.group.<name>`**, переменные окружения **`PERMS_*`**.
+- **Внутренний рантайм-ID**: **`perms`** (`PluginMetadata.name = "perms"`), лог/чат-префикс **`[Perms]`**, команды **`/perms`**, **`/perm`**, **`/p`**, папки **`plugins/perms/`** и конфиг **`config/perms.toml`**, права **`perms:admin`**, **`perms:use`**, **`perms:group.<name>`** (требование Pumpkin: неймспейс плагина через `:`), переменные окружения **`PERMS_*`**.
 
 ---
 
@@ -34,15 +34,15 @@
   - централизованная регистрация слушателей в `events/mod.rs` (`register_events`);
   - **одно событие — один файл** (`server_load.rs`, `player_join.rs`, `player_permission_check.rs` и т.д.).
 - `src/commands/` — **менеджер команд** (`#[cfg(target_arch = "wasm32")]`):
-  - единая регистрация прав (`perms.*`, `perms.admin`, `perms.use`, `perms.group.*`, `perms.command.*`, `perms.web.*`, по умолчанию `Op(4)`), команд и общих хелперов ответов с префиксом `[Perms]` в `commands/mod.rs`;
-  - **одна команда — один файл** (`perms.rs` — единый корень `/perms` / `/perm` / `/p` с правом `perms.use`, подкомандами `add`, `del`, `set`, `info`, `check`, `web` с проверкой своих `perms.*` прав и `perms.group.<name>` и автоподсказками по группам, игрокам и нодам; команды сразу сохраняют изменения на диск, а сообщения начинаются с `[Perms]` и делятся на `✔` success, `!` warn, `✖` error и `info`, где жирными выделяются только префикс и акцентные слова, а текст в `()` серый);
+  - единая регистрация прав (`perms:*`, `perms:admin`, `perms:use`, `perms:group.*`, `perms:command.*`, `perms:web.*`, по умолчанию `Op(4)`), команд и общих хелперов ответов с префиксом `[Perms]` в `commands/mod.rs`;
+  - **одна команда — один файл** (`perms.rs` — единый корень `/perms` / `/perm` / `/p` с правом `perms:use`, подкомандами `add`, `del`, `set`, `info`, `check`, `web` с проверкой своих `perms:*` прав и `perms:group.<name>` и автоподсказками по группам, игрокам и нодам; команды сразу сохраняют изменения на диск, а сообщения начинаются с `[Perms]` и делятся на `✔` success, `!` warn, `✖` error и `info`, где жирными выделяются только префикс и акцентные слова, а текст в `()` серый);
   - команды только разбирают аргументы, вызывают независимые функции из `services/`, логируют действие и возвращают результат отправителю.
 - `src/core/` — чистый домен без привязки к HTTP-шаблонам и Pumpkin-командам:
   - `models.rs` — структуры `PermsDatabase`, `Group`, `UserRecord`, `PermissionNode`, `AuditEntry`, `DashboardStats` и валидаторы (`validate_group_name`, `validate_permission_node`, `validate_username`, `normalize_context`);
   - `config.rs` — `PluginConfig::load` (чтение `config/perms.toml`, `<data_folder>/perms.toml` и переменных окружения `PERMS_*`, дефолт `127.0.0.1:8080`, лимиты соединений, размер запроса `64 KiB`, таймауты);
   - `error.rs` — единый `AppError` с маппингом в HTTP-коды и `CommandError` (под `cfg(target_arch = "wasm32")`).
 - `src/services/` — независимая бизнес-логика:
-  - `storage.rs` — CRUD над `db.json`, потокобезопасный `Mutex`, атомарная запись через `.tmp` + `fs::rename`, проверка циклического наследования, справочник `known_permissions()` (собственные `perms.*` ноды + ноды из `db.json` + динамически перехваченные серверные/плагинные ноды в `discovered_permissions.json`);
+  - `storage.rs` — CRUD над `db.json`, потокобезопасный `Mutex`, атомарная запись через `.tmp` + `fs::rename`, проверка циклического наследования, справочник `known_permissions()` (собственные `perms:*` ноды + ноды из `db.json` + динамически перехваченные серверные/плагинные ноды в `discovered_permissions.json`);
   - `website.rs` — общий `WebsiteSnapshot` и WASM-рантайм управления сервером (`init`, `start`, `stop`, `status`, `stop_on_unload`) с поллингом через `SchedulerExt::schedule_repeating_task`.
 - `src/web/` — HTTP и UI слой:
   - `http.rs` (`#[cfg(target_arch = "wasm32")]`) — неблокирующий HTTP/1.1 сервер поверх WASI 0.2 TCP-сокетов (`wasip2`);

@@ -170,7 +170,7 @@ fn group_crud_metadata_xss_save_reset_and_deferred_audit() {
     assert!(create_group.body.contains("Group Settings"));
     assert!(create_group.body.contains("sticky bottom-0"));
     assert!(create_group.body.contains("perm-node-suggestions"));
-    assert!(create_group.body.contains("perms.command.add"));
+    assert!(create_group.body.contains("perms:command.add"));
     assert!(!create_group.body.contains("minecraft:command.gamemode"));
     assert!(create_group.body.contains(r#"id="create-user-primary-group""#));
     assert!(create_group.body.contains(r#"<option value="test">test</option>"#));
@@ -231,13 +231,13 @@ fn group_crud_metadata_xss_save_reset_and_deferred_audit() {
             path: "/groups/test/permissions".into(),
             query: String::new(),
             is_htmx: true,
-            body: b"node=perms.command.add,perms.command.del&expiry=1d&context=global&value=true"
+            body: b"node=perms:command.add,perms:command.del&expiry=1d&context=global&value=true"
                 .to_vec(),
         },
         &snap,
     );
-    assert!(add_batch.body.contains("perms.command.add"));
-    assert!(add_batch.body.contains("perms.command.del"));
+    assert!(add_batch.body.contains("perms:command.add"));
+    assert!(add_batch.body.contains("perms:command.del"));
     assert!(storage::is_dirty());
     assert_eq!(storage::list_audit_logs().unwrap().len(), 1);
 
@@ -254,7 +254,7 @@ fn group_crud_metadata_xss_save_reset_and_deferred_audit() {
     assert_eq!(discard_resp.status, 200);
     assert!(!storage::is_dirty());
     assert!(discard_resp.body.contains(r#"data-dirty="false""#));
-    assert!(!discard_resp.body.contains("<kbd class=\"kbd kbd-sm\">perms.command.del</kbd>"));
+    assert!(!discard_resp.body.contains("<kbd class=\"kbd kbd-sm\">perms:command.del</kbd>"));
     assert!(storage::get_group("test").unwrap().permissions.is_empty());
     assert_eq!(storage::get_group("test").unwrap().weight, 15);
     assert_eq!(storage::list_audit_logs().unwrap().len(), 1);
@@ -589,26 +589,26 @@ fn permission_resolution_cycles_backfill_and_expiry_pruning() {
     assert!(!storage::is_dirty());
     storage::reload().expect("reload db & discovered");
     let known = storage::known_permissions().expect("known_permissions");
-    assert!(known.contains(&"perms.*".to_string()));
-    assert!(known.contains(&"perms.admin".to_string()));
-    assert!(known.contains(&"perms.use".to_string()));
-    assert!(known.contains(&"perms.group.*".to_string()));
-    assert!(known.contains(&"perms.command.add".to_string()));
-    assert!(known.contains(&"perms.web.start".to_string()));
+    assert!(known.contains(&"perms:*".to_string()));
+    assert!(known.contains(&"perms:admin".to_string()));
+    assert!(known.contains(&"perms:use".to_string()));
+    assert!(known.contains(&"perms:group.*".to_string()));
+    assert!(known.contains(&"perms:command.add".to_string()));
+    assert!(known.contains(&"perms:web.start".to_string()));
     assert!(known.contains(&"vessentials:command.fly".to_string()));
     assert!(known.contains(&"minecraft:command.op".to_string()));
 
-    storage::upsert_group_permission("default", "perms.*", false, "global", None)
-        .expect("deny perms.*");
-    storage::upsert_group_permission("default", "perms.command.*", true, "global", None)
-        .expect("allow perms.command.*");
-    let cmd_add = storage::resolve_permission("Alex", None, "perms.command.add", None)
-        .expect("resolve perms.command.add")
-        .expect("matched perms.command.*");
+    storage::upsert_group_permission("default", "perms:*", false, "global", None)
+        .expect("deny perms:*");
+    storage::upsert_group_permission("default", "perms:command.*", true, "global", None)
+        .expect("allow perms:command.*");
+    let cmd_add = storage::resolve_permission("Alex", None, "perms:command.add", None)
+        .expect("resolve perms:command.add")
+        .expect("matched perms:command.*");
     assert!(cmd_add.0);
-    let web_start = storage::resolve_permission("Alex", None, "perms.web.start", None)
-        .expect("resolve perms.web.start")
-        .expect("matched perms.*");
+    let web_start = storage::resolve_permission("Alex", None, "perms:web.start", None)
+        .expect("resolve perms:web.start")
+        .expect("matched perms:*");
     assert!(!web_start.0);
 
     // Real Expiry timestamp + automatic exclusion & pruning once expired
@@ -661,8 +661,8 @@ fn permission_resolution_cycles_backfill_and_expiry_pruning() {
     let db_path = env.path().join("db.json");
     let raw_db = fs::read_to_string(&db_path).expect("read db.json");
     let patched = raw_db.replacen(
-        "\"node\": \"perms.*\",\n          \"value\": false,\n          \"context\": \"global\",\n          \"expiry\": null",
-        "\"node\": \"perms.*\",\n          \"value\": false,\n          \"context\": \"global\",\n          \"expiry\": \"1h\"",
+        "\"node\": \"perms:*\",\n          \"value\": false,\n          \"context\": \"global\",\n          \"expiry\": null",
+        "\"node\": \"perms:*\",\n          \"value\": false,\n          \"context\": \"global\",\n          \"expiry\": \"1h\"",
         1,
     );
     assert_ne!(raw_db, patched);
@@ -672,7 +672,7 @@ fn permission_resolution_cycles_backfill_and_expiry_pruning() {
     let backfilled = reloaded_default
         .permissions
         .iter()
-        .find(|p| p.node == "perms.*")
-        .expect("perms.* node");
+        .find(|p| p.node == "perms:*")
+        .expect("perms:* node");
     assert!(backfilled.expires_at.is_some());
 }
