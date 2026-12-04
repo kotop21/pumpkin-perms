@@ -14,9 +14,9 @@ use tracing::{info, warn};
 
 use crate::{
     commands::{
-        bind_command_permission, chat_prefix, clickable_url, empty_component,
-        register_plugin_permissions, reply_app_error, reply_info, reply_success,
-        require_group_permission, require_permission, success_prefix,
+        bind_command_permission, clickable_url, empty_component, register_plugin_permissions,
+        reply_app_error, reply_info, reply_success, require_group_permission, require_permission,
+        success_prefix,
     },
     core::{
         error::AppError,
@@ -98,7 +98,6 @@ impl CommandHandler for WebStartHandler {
                     started.url, started.port
                 );
                 let msg = empty_component()
-                    .add_child(chat_prefix())
                     .add_child(success_prefix())
                     .add_child(TextComponent::text("Web panel ").color_named(NamedColor::Green))
                     .add_child(
@@ -141,7 +140,6 @@ impl CommandHandler for WebStopHandler {
                     stopped.url, stopped.requests_served
                 );
                 let msg = empty_component()
-                    .add_child(chat_prefix())
                     .add_child(success_prefix())
                     .add_child(TextComponent::text("Web panel ").color_named(NamedColor::Green))
                     .add_child(
@@ -185,7 +183,6 @@ impl CommandHandler for WebStatusHandler {
 
         let msg = if let Some(url) = status.url {
             let mut base = empty_component()
-                .add_child(chat_prefix())
                 .add_child(TextComponent::text("Web panel: ").color_named(NamedColor::Aqua))
                 .add_child(
                     TextComponent::text("RUNNING")
@@ -206,7 +203,6 @@ impl CommandHandler for WebStatusHandler {
             base
         } else {
             empty_component()
-                .add_child(chat_prefix())
                 .add_child(TextComponent::text("Web panel: ").color_named(NamedColor::Aqua))
                 .add_child(
                     TextComponent::text("STOPPED")
@@ -260,7 +256,6 @@ impl CommandHandler for WebReloadHandler {
         };
 
         let msg = empty_component()
-            .add_child(chat_prefix())
             .add_child(success_prefix())
             .add_child(TextComponent::text("Reloaded db.json ").color_named(NamedColor::Green))
             .add_child(TextComponent::text("(").color_named(NamedColor::Gray))
@@ -479,7 +474,6 @@ impl CommandHandler for CheckPermHandler {
                         .bold(true)
                 };
                 let msg = empty_component()
-                    .add_child(chat_prefix())
                     .add_child(
                         TextComponent::text(&format!("Check {user} -> '{node}' = "))
                             .color_named(NamedColor::Aqua),
@@ -494,7 +488,6 @@ impl CommandHandler for CheckPermHandler {
             }
             Ok(None) => {
                 let msg = empty_component()
-                    .add_child(chat_prefix())
                     .add_child(
                         TextComponent::text(&format!("Check {user} -> '{node}' = "))
                             .color_named(NamedColor::Aqua),

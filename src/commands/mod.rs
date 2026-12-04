@@ -90,13 +90,6 @@ pub fn empty_component() -> TextComponent {
     TextComponent::text("")
 }
 
-/// Builds the `[Perms] ` prefix component for chat responses.
-pub fn chat_prefix() -> TextComponent {
-    TextComponent::text("[Perms] ")
-        .color_named(NamedColor::Gold)
-        .bold(true)
-}
-
 /// Builds a bold green `✔ ` prefix component for success messages.
 pub fn success_prefix() -> TextComponent {
     TextComponent::text("✔ ")
@@ -157,11 +150,9 @@ pub fn append_colored_with_gray_parens(
     root
 }
 
-/// Sends a green success message prefixed by `[Perms] ✔ ` (with any `(...)` in gray).
+/// Sends a green success message prefixed by bold `✔ ` (with any `(...)` in gray).
 pub fn reply_success(sender: &CommandSender, text: &str) {
-    let root = empty_component()
-        .add_child(chat_prefix())
-        .add_child(success_prefix());
+    let root = empty_component().add_child(success_prefix());
     sender.send_message(append_colored_with_gray_parens(
         root,
         text,
@@ -169,11 +160,9 @@ pub fn reply_success(sender: &CommandSender, text: &str) {
     ));
 }
 
-/// Sends a yellow warning message prefixed by `[Perms] ! ` (with any `(...)` in gray).
+/// Sends a yellow warning message prefixed by bold `! ` (with any `(...)` in gray).
 pub fn reply_warn(sender: &CommandSender, text: &str) {
-    let root = empty_component()
-        .add_child(chat_prefix())
-        .add_child(warn_prefix());
+    let root = empty_component().add_child(warn_prefix());
     sender.send_message(append_colored_with_gray_parens(
         root,
         text,
@@ -181,11 +170,9 @@ pub fn reply_warn(sender: &CommandSender, text: &str) {
     ));
 }
 
-/// Sends a red error message prefixed by `[Perms] ✖ ` (with any `(...)` in gray).
+/// Sends a red error message prefixed by bold `✖ ` (with any `(...)` in gray).
 pub fn reply_error(sender: &CommandSender, text: &str) {
-    let root = empty_component()
-        .add_child(chat_prefix())
-        .add_child(error_prefix());
+    let root = empty_component().add_child(error_prefix());
     sender.send_message(append_colored_with_gray_parens(
         root,
         text,
@@ -201,8 +188,8 @@ pub fn reply_app_error(sender: &CommandSender, err: &AppError) {
     }
 }
 
-/// Sends an aqua informational message prefixed by `[Perms] ` (with any `(...)` in gray).
+/// Sends an aqua informational message (with any `(...)` in gray).
 pub fn reply_info(sender: &CommandSender, text: &str) {
-    let root = empty_component().add_child(chat_prefix());
+    let root = empty_component();
     sender.send_message(append_colored_with_gray_parens(root, text, NamedColor::Aqua));
 }
