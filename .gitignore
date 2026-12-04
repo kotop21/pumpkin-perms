@@ -1,0 +1,40 @@
+# Build & Cargo artifacts
+/target/
+**/*.rs.bk
+*.wasm
+*.pdb
+*.profraw
+*.profdata
+*.lcov
+
+# Environment & local secrets
+.env
+.env.*
+!.env.example
+
+# Local dev / server runtime state & configs
+/dev-data/
+/plugins/
+/config/
+db.json
+db.json.tmp
+discovered_permissions.json
+discovered_permissions.json.tmp
+*.log
+
+# OS files
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+Thumbs.db
+Desktop.ini
+*~
+
+# Editors & IDEs
+.vscode/
+.idea/
+.zed/
+*.iml
+*.swp
+*.swo
