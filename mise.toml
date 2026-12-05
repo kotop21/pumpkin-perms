@@ -40,3 +40,7 @@ if command -v sccache >/dev/null 2>&1; then export RUSTC_WRAPPER=sccache; fi
 cargo build --lib --release
 cp target/wasm32-wasip2/release/pumpkin_perms.wasm target/wasm32-wasip2/release/pumpkin-perms.wasm
 '''
+
+[tasks.set-api]
+description = "Update pumpkin-plugin-api version in Cargo.toml and Cargo.lock"
+run = "sh scripts/set-api.sh"
