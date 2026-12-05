@@ -93,6 +93,8 @@ fn fresh_db_home_and_default_group_protection() {
         &snap,
     );
     assert_eq!(health.status, 200);
+    assert!(health.body.contains(&format!(r#""version":"{}""#, env!("CARGO_PKG_VERSION"))));
+    assert!(health.body.contains(&format!(r#""api":"{}""#, env!("PUMPKIN_API_FULL_VERSION"))));
     assert!(health.body.contains(r#""groups":1"#));
     assert!(health.body.contains(r#""users":0"#));
     assert!(health.body.contains(r#""nodes":0"#));

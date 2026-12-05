@@ -264,7 +264,9 @@ fn render_fallback_editor(toast: Toast, refresh_group_options: bool) -> Result<H
 fn handle_health(snapshot: &WebsiteSnapshot) -> Result<HttpResponse, AppError> {
     let stats = storage::stats()?;
     let json = format!(
-        r#"{{"status":"ok","running":{},"active_connections":{},"requests_served":{},"dirty":{},"groups":{},"users":{},"nodes":{},"audit":{}}}"#,
+        r#"{{"status":"ok","version":"{}","api":"{}","running":{},"active_connections":{},"requests_served":{},"dirty":{},"groups":{},"users":{},"nodes":{},"audit":{}}}"#,
+        env!("CARGO_PKG_VERSION"),
+        env!("PUMPKIN_API_FULL_VERSION"),
         snapshot.running,
         snapshot.active_connections,
         snapshot.requests_served,

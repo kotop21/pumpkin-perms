@@ -20,6 +20,10 @@ pub fn handle(context: Context) -> Result<()> {
     commands::register_all(&context)?;
     events::register_events(&context)?;
 
-    info!("[Perms] Pumpkin Perms loaded (data folder: {data_folder})");
+    info!(
+        "[Perms] Pumpkin Perms v{} loaded (api: {}, data: {data_folder})",
+        env!("CARGO_PKG_VERSION"),
+        env!("PUMPKIN_API_FULL_VERSION")
+    );
     Ok(())
 }
