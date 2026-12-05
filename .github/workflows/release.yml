@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
@@ -65,14 +65,14 @@ jobs:
 
       - name: Run native tests
         run: |
-          HOST_TARGET="$(rustc -vV | awk '/^host:/ {print $2}')"
-          cargo test --target "$HOST_TARGET"
+          HOST_TARGET="$(rustc --print host-tuple)"
+          cargo test --locked --target "$HOST_TARGET"
 
       - name: Build release WASI 0.2 artifact
         run: |
-          cargo build --lib --release
+          cargo build --locked --lib --release
           mkdir -p dist
-          cp target/wasm32-wasip2/release/pumpkin_perms.wasm dist/pumpkin-perms.wasm
+          cp -f target/wasm32-wasip2/release/pumpkin_perms.wasm dist/pumpkin-perms.wasm
           (cd dist && sha256sum pumpkin-perms.wasm > pumpkin-perms.wasm.sha256)
 
       - name: Generate release notes
@@ -122,16 +122,27 @@ jobs:
                   print(f"- {subject} ([{short_sha}]({server_url}/{repo}/commit/{full_sha}))")
           PY
 
-      - name: Create Draft GitHub Release
+      - name: Create or update Draft GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" \
-            dist/pumpkin-perms.wasm \
-            dist/pumpkin-perms.wasm.sha256 \
-            --draft \
-            --title "Pumpkin Perms ${GITHUB_REF_NAME} (API ${{ steps.versions.outputs.api_short }})" \
-            --notes-file /tmp/release_notes.md
+          TITLE="Pumpkin Perms ${GITHUB_REF_NAME} (API ${{ steps.versions.outputs.api_short }})"
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            IS_DRAFT="$(gh release view "${GITHUB_REF_NAME}" --json isDraft -q .isDraft)"
+            if [ "${IS_DRAFT}" != "true" ]; then
+              echo "::error::Published non-draft release '${GITHUB_REF_NAME}' already exists."
+              exit 1
+            fi
+            gh release edit "${GITHUB_REF_NAME}" --title "${TITLE}" --notes-file /tmp/release_notes.md
+            gh release upload "${GITHUB_REF_NAME}" dist/pumpkin-perms.wasm dist/pumpkin-perms.wasm.sha256 --clobber
+          else
+            gh release create "${GITHUB_REF_NAME}" \
+              dist/pumpkin-perms.wasm \
+              dist/pumpkin-perms.wasm.sha256 \
+              --draft \
+              --title "${TITLE}" \
+              --notes-file /tmp/release_notes.md
+          fi
 
       - name: Publish release summary
         shell: bash

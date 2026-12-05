@@ -8,21 +8,20 @@ on:
     branches:
       - '**'
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
   test-and-build:
-    name: Test & Build (${{ matrix.target }})
+    name: Test & Build (wasm32-wasip2)
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - target: wasm32-wasip2
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -57,13 +56,17 @@ jobs:
           print(f"api_short={api_short}")
           PY
 
-      - name: Run native tests
+      - name: Validate shell scripts
+        run: sh -n scripts/set-api.sh scripts/release.sh
+
+      - name: Check & run native tests
         run: |
-          HOST_TARGET="$(rustc -vV | awk '/^host:/ {print $2}')"
-          cargo test --target "$HOST_TARGET"
+          HOST_TARGET="$(rustc --print host-tuple)"
+          cargo check --locked --target "$HOST_TARGET" --all-targets
+          cargo test --locked --target "$HOST_TARGET"
 
       - name: Build WASI 0.2 plugin
-        run: cargo build --lib
+        run: cargo build --locked --lib
 
       - name: Publish build summary
         if: always()
