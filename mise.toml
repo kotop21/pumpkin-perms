@@ -1,45 +1,35 @@
 [tools]
-rust = "latest"
+rust = "1.100.1"
+
+[env]
+CARGO_TERM_COLOR = "always"
+RUSTC_WRAPPER = "{{ exec(command='PATH=\"$HOME/.cargo/bin:$HOME/.local/share/mise/shims:/opt/homebrew/bin:/usr/local/bin:$PATH\"; command -v sccache >/dev/null 2>&1 && sccache --version >/dev/null 2>&1 && echo sccache || true') }}"
 
 [tasks.check]
 description = "Fast typecheck for host dev-server & tests without building .wasm"
-run = '''
-if command -v sccache >/dev/null 2>&1; then export RUSTC_WRAPPER=sccache; fi
-HOST_TARGET=$(rustc -vV | awk '/^host:/ {print $2}')
-cargo check --target "$HOST_TARGET" --all-targets
-'''
+run = 'cargo check --target "$(rustc --print host-tuple)" --all-targets'
 
 [tasks.test]
-description = "Run native unit & router tests using cached dev profile"
-run = '''
-if command -v sccache >/dev/null 2>&1; then export RUSTC_WRAPPER=sccache; fi
-HOST_TARGET=$(rustc -vV | awk '/^host:/ {print $2}')
-cargo test --target "$HOST_TARGET"
-'''
+description = "Run isolated native integration tests using cached dev profile"
+run = 'cargo test --target "$(rustc --print host-tuple)"'
 
 [tasks.dev]
 description = "Run local HTTP dev server natively without building .wasm"
-run = '''
-if command -v sccache >/dev/null 2>&1; then export RUSTC_WRAPPER=sccache; fi
-HOST_TARGET=$(rustc -vV | awk '/^host:/ {print $2}')
-cargo run --target "$HOST_TARGET" --bin dev-server --
-'''
+run = 'cargo run --target "$(rustc --print host-tuple)" --bin dev-server --'
 
 [tasks.build-dev]
 description = "Build fast incremental dev WebAssembly component (wasm32-wasip2 debug)"
-run = '''
-if command -v sccache >/dev/null 2>&1; then export RUSTC_WRAPPER=sccache; fi
-cargo build --lib
-cp target/wasm32-wasip2/debug/pumpkin_perms.wasm target/wasm32-wasip2/debug/pumpkin-perms.wasm
-'''
+run = [
+  "cargo build --lib",
+  "cp -f target/wasm32-wasip2/debug/pumpkin_perms.wasm target/wasm32-wasip2/debug/pumpkin-perms.wasm",
+]
 
 [tasks.build-release]
 description = "Build size-optimized release WebAssembly component (only when explicitly requested)"
-run = '''
-if command -v sccache >/dev/null 2>&1; then export RUSTC_WRAPPER=sccache; fi
-cargo build --lib --release
-cp target/wasm32-wasip2/release/pumpkin_perms.wasm target/wasm32-wasip2/release/pumpkin-perms.wasm
-'''
+run = [
+  "cargo build --lib --release",
+  "cp -f target/wasm32-wasip2/release/pumpkin_perms.wasm target/wasm32-wasip2/release/pumpkin-perms.wasm",
+]
 
 [tasks.set-api]
 description = "Update pumpkin-plugin-api version in Cargo.toml and Cargo.lock"
