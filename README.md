@@ -15,7 +15,8 @@
 
 - **Commands**: `/perms`, `/perm`, `/p`
 - **Permissions**: `perms:admin`, `perms:use`, `perms:group.<name>`, `perms:command.*`, `perms:web.*`
-- **Config & Data**: `config/perms.toml` (`[perms]` section), `plugins/perms/` (or Pumpkin data dir), and `PERMS_*` environment overrides (`PERMS_BIND_IP`, `PERMS_PORT`, `PERMS_DATA_DIR`, `PERMS_MAX_AUDIT_ENTRIES`)
+- **Pumpkin API Version**: Bound automatically to `pumpkin-plugin-api` (`Cargo.toml` / `Cargo.lock`, exposed via `build.rs` in startup logs, `/health`, CI summaries, and Release Draft titles)
+- **Config & Data**: `config/perms.toml` (`[perms]` section), `plugins/perms/` (or Pumpkin data dir), `.env` for local `dev-server`, and `PERMS_*` environment overrides (`PERMS_BIND_IP`, `PERMS_PORT`, `PERMS_DATA_DIR`, `PERMS_MAX_AUDIT_ENTRIES`)
 
 ## Build
 
@@ -26,11 +27,22 @@ rustup target add wasm32-wasip2
 cargo build --lib --release
 ```
 
+To update the supported `pumpkin-plugin-api` version:
+
+```sh
+mise run set-api <version>
+```
+
 Output `.wasm` plugin (or via `mise run build-release`):
 
 ```text
 target/wasm32-wasip2/release/pumpkin-perms.wasm
 ```
+
+## Releases & CI
+
+- **CI** (`.github/workflows/ci.yml`): runs native tests and WASI 0.2 build checks on every branch commit and pull request.
+- **Release Draft** (`.github/workflows/release.yml`): pushing a `v*` tag (e.g. `v1.0.0`) builds the release `.wasm` and creates a **Draft** GitHub Release titled with the tag and `pumpkin-plugin-api` version, including a commit changelog.
 
 ## License
 

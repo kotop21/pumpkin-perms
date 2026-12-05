@@ -1,138 +1,149 @@
-# AGENTS.md — Правила разработки `pumpkin-perms` (`Pumpkin Perms` / `perms`)
+# AGENTS.md — Development Guidelines for `pumpkin-perms` (`Pumpkin Perms` / `perms`)
 
-Этот документ фиксирует архитектурные, технические и UI-правила проекта `packages/pumpkin-perms`. Любой агент или разработчик обязан соблюдать эти ограничения при изменении кода.
+This document defines the architectural, technical, UI, and Git workflow rules for `pumpkin-perms`. Every agent or contributor must follow these constraints when modifying the codebase.
 
-### Схема нейминга
-- **Внешнее имя / бренд**: **`Pumpkin Perms`**, пакет/репозиторий **`pumpkin-perms`**, артефакт **`pumpkin-perms.wasm`**, заголовок Web UI и README (`# Pumpkin Perms`).
-- **Внутренний рантайм-ID**: **`perms`** (`PluginMetadata.name = "perms"`), префикс консольных логов **`[Perms]`**, команды **`/perms`**, **`/perm`**, **`/p`**, папки **`plugins/perms/`** и конфиг **`config/perms.toml`**, права **`perms:admin`**, **`perms:use`**, **`perms:group.<name>`** (требование Pumpkin: неймспейс плагина через `:`), переменные окружения **`PERMS_*`**.
-
----
-
-## 1. Стек и целевая среда
-
-- **Язык**: Rust (`edition = "2024"`).
-- **Целевой рантайм плагина**: WebAssembly Component Model **WASI 0.2** (`wasm32-wasip2`, **не** `wasm32-wasip3` — сервер Pumpkin `0.2.2+` принимает только WASI 0.2).
-- **Управление тулчейном и задачами**: `mise` (`mise.toml`).
-- **Локальная отладка**: нативный бинарник `dev-server` (`src/bin/dev_server.rs`) поверх `std::net::TcpListener` без сборки `.wasm` и без запуска Minecraft-сервера.
-- **Веб-интерфейс**: **HTMX v2** + **DaisyUI v5** + **Tailwind CSS v4** (CDN, без кастомного CSS).
-- **Документация**: точные сигнатуры, события и доступные типы всегда сверять по установленному крейту `pumpkin-plugin-api` и официальной документации Pumpkin Plugin API.
+### Naming Scheme
+- **External Brand / Package**: **`Pumpkin Perms`**, package & repository **`pumpkin-perms`**, release artifact **`pumpkin-perms.wasm`**, Web UI and README title (`# Pumpkin Perms`).
+- **Internal Runtime ID**: **`perms`** (`PluginMetadata.name = "perms"`), console log prefix **`[Perms]`**, commands **`/perms`**, **`/perm`**, **`/p`**, data/config locations **`plugins/perms/`** and **`config/perms.toml`**, permission namespace **`perms:*`**, **`perms:admin`**, **`perms:use`**, **`perms:group.<name>`** (Pumpkin enforces the `<plugin_id>:` colon prefix), and environment overrides **`PERMS_*`**.
 
 ---
 
-## 2. Строгая архитектура и разделение ответственности
+## 1. Tech Stack & Target Environment
 
-Проект следует модульной структуре в духе Bukkit, где инфраструктура, события, команды, бизнес-логика и веб-слой жёстко разделены:
-
-- `src/lib.rs` — **только точка входа плагина**:
-  - объявления модулей (`mod` / `pub mod`);
-  - структура `PumpkinPermsPlugin`, `PluginMetadata` (с WASM-правами `network.tcp.bind` и `fs.write.data`);
-  - делегирование `on_load` / `on_unload` в `events::on_load` / `events::on_unload`;
-  - макрос `pumpkin_plugin_api::register_plugin!(PumpkinPermsPlugin);`.
-  - **Запрещено** размещать в `lib.rs` обработчики команд, слушатели событий, роуты, бизнес-логику и вспомогательные функции.
-- `src/events/` — **менеджер событий** (`#[cfg(target_arch = "wasm32")]`):
-  - один `on_load` (`load.rs`) и один `on_unload` (`unload.rs`) на весь плагин;
-  - централизованная регистрация слушателей в `events/mod.rs` (`register_events`);
-  - **одно событие — один файл** (`server_load.rs`, `player_join.rs`, `player_permission_check.rs` и т.д.).
-- `src/commands/` — **менеджер команд** (`#[cfg(target_arch = "wasm32")]`):
-  - единая регистрация прав (`perms:*`, `perms:admin`, `perms:use`, `perms:group.*`, `perms:command.*`, `perms:web.*`, по умолчанию `Op(4)`), команд и общих хелперов ответов с префиксом `[Perms]` в `commands/mod.rs`;
-  - **одна команда — один файл** (`perms.rs` — единый корень `/perms` / `/perm` / `/p` с правом `perms:use`, подкомандами `add`, `del`, `set`, `info`, `check`, `web` с проверкой своих `perms:*` прав и `perms:group.<name>` и автоподсказками по группам, игрокам и нодам; команды сразу сохраняют изменения на диск, а сообщения делятся на `✔` success, `!` warn, `✖` error и `info`, где жирными выделяются только префикс и акцентные слова, а текст в `()` серый);
-  - команды только разбирают аргументы, вызывают независимые функции из `services/`, логируют действие и возвращают результат отправителю.
-- `src/core/` — чистый домен без привязки к HTTP-шаблонам и Pumpkin-командам:
-  - `models.rs` — структуры `PermsDatabase`, `Group`, `UserRecord`, `PermissionNode`, `AuditEntry`, `DashboardStats` и валидаторы (`validate_group_name`, `validate_permission_node`, `validate_username`, `normalize_context`);
-  - `config.rs` — `PluginConfig::load` (чтение `config/perms.toml`, `<data_folder>/perms.toml` и переменных окружения `PERMS_*`, дефолт `127.0.0.1:8080`, лимиты соединений, размер запроса `64 KiB`, таймауты);
-  - `error.rs` — единый `AppError` с маппингом в HTTP-коды и `CommandError` (под `cfg(target_arch = "wasm32")`).
-- `src/services/` — независимая бизнес-логика:
-  - `storage.rs` — CRUD над `db.json`, потокобезопасный `Mutex`, атомарная запись через `.tmp` + `fs::rename`, проверка циклического наследования, справочник `known_permissions()` (собственные `perms:*` ноды + ноды из `db.json` + динамически перехваченные серверные/плагинные ноды в `discovered_permissions.json`);
-  - `website.rs` — общий `WebsiteSnapshot` и WASM-рантайм управления сервером (`init`, `start`, `stop`, `status`, `stop_on_unload`) с поллингом через `SchedulerExt::schedule_repeating_task`.
-- `src/web/` — HTTP и UI слой:
-  - `http.rs` (`#[cfg(target_arch = "wasm32")]`) — неблокирующий HTTP/1.1 сервер поверх WASI 0.2 TCP-сокетов (`wasip2`);
-  - `router.rs` — Axum-подобный роутер (`HttpRequest` -> `HttpResponse`) с разбором URL/форм и возвратом HTML/OOB-фрагментов или JSON (`/health`);
-  - `templates/layout.rs`, `templates/dashboard.rs` — HTML-рендеринг с XSS-экранированием (`escape_html`, `encode_segment`).
-- `src/bin/dev_server.rs` — нативный dev-раннер + интерактивный REPL (`start [port]`, `stop`, `status`, `reload`, `player join <name>`, `quit`).
+- **Language**: Rust (`edition = "2024"`).
+- **Plugin Runtime Target**: WebAssembly Component Model **WASI 0.2** (`wasm32-wasip2`, **never** `wasm32-wasip3` — Pumpkin accepts WASI 0.2 components).
+- **Pumpkin API Version Binding**: Driven solely by `pumpkin-plugin-api` in `Cargo.toml` / `Cargo.lock`. `build.rs` exposes `PUMPKIN_API_VERSION` and `PUMPKIN_API_FULL_VERSION` at compile time, while plugin version always comes from `CARGO_PKG_VERSION`.
+- **Task Runner**: `mise` (`mise.toml`).
+- **Local Debugging**: Native binary `dev-server` (`src/bin/dev_server.rs`) on `std::net::TcpListener` with `.env` support, requiring neither `.wasm` compilation nor a running Minecraft server.
+- **Web UI**: **HTMX v2** + **DaisyUI v5** + **Tailwind CSS v4** (via CDN, minimal custom CSS).
+- **Reference Docs**: Always verify exact signatures, events, and APIs against the installed `pumpkin-plugin-api` crate and official Pumpkin Plugin API documentation.
 
 ---
 
-## 3. Ограничения WASM / WASI 0.2 (обязательные правила)
+## 2. Architecture & Strict Separation of Concerns
 
-1. **Без `tokio` / `axum` / `actix-web` / `std::thread` в `.wasm`**:
-   - В `Cargo.toml` крейты `pumpkin-plugin-api` и `wasip2` подключаются только под `[target.'cfg(target_arch = "wasm32")'.dependencies]`, а `tracing-subscriber` — только под `cfg(not(target_arch = "wasm32"))`.
-   - Веб-сервер в WASM работает исключительно неблокирующе в рамках тик-планировщика Pumpkin.
-2. **Запрет рекурсивного захвата `std::sync::Mutex`**:
-   - На `wasm32-wasip2` повторный `.lock()` уже удерживаемого в текущем стеке `Mutex` вызывает немедленную панику (`cannot recursively acquire mutex`).
-   - В `tick_server()` забираем `HttpServer` из `RUNTIME` и освобождаем lock до вызова `server.poll_once(&snapshot)`.
-   - В обработчики `router::handle` передаётся готовый `WebsiteSnapshot` — запрещено вызывать функции из `services::website` внутри `router`.
-   - В `services::storage` публичные функции не должны вызывать друг друга (чтобы не блокировать `STORAGE` повторно).
-3. **Порядок освобождения WASI-ресурсов**:
-   - В `ClientConn` дочерние потоки `InputStream` и `OutputStream` должны освобождаться строго **до** родительского `TcpSocket`.
-4. **Изоляция `cdylib` + `rlib`**:
-   - В `Cargo.toml` задано `crate-type = ["cdylib", "rlib"]`, чтобы `dev-server` и интеграционные тесты (`tests/integration.rs`) могли линковаться с библиотекой напрямую.
+The project follows a modular Bukkit-style structure where infrastructure, events, commands, domain logic, and the web layer are strictly separated:
 
----
-
-## 4. Правила базы данных (`db.json`) и валидации
-
-- **Начальное состояние**: при первом запуске (если `db.json` отсутствует) создаётся база с **одной пустой группой `default`** (`weight: 0`, без прав, родителей, пользователей и тестовых записей).
-- **Неприкосновенность группы `default` в базе**:
-  - Группу `default` нельзя удалить из базы (`storage::delete_group` возвращает ошибку валидации, а в `Group Settings` отображается `Protected Group`), при этом наследование групп по умолчанию пустое.
-  - Поля `prefix` и `suffix` у групп не используются и не выводятся в UI (ввиду отсутствия PAPI/чат-форматтера).
-  - При создании пользователя группа `default` добавляется как стартовая, но её **можно** убрать в `User Settings -> Group Memberships` (чтобы на игрока не действовали ограничения `default`; при удалении всех групп `primary_group` очищается, а `resolve_permission` берёт только реальные группы записи пользователя).
-- **Наследование без циклов**: `add_group_parent` обязан проверять граф предков (`would_create_cycle`) и отклонять циклические зависимости.
-- **Проверка портов и строк**: порт веб-сервера допустим только в диапазоне `1024..=65535`; все имена групп, ноды прав и ники проходят строгую валидацию до изменения состояния, `Context` ограничивается поддерживаемыми `global` и `world=<name>`, а `Expiry` (`30s`, `15m`, `2h`, `7d`, `2w` и т.д.) сохраняет реальный UNIX timestamp `expires_at` с автоисключением и очисткой просроченных прав.
-
----
-
-## 5. Правила UI (HTMX + DaisyUI)
-
-- **Брендинг**: использовать только название **`Pumpkin Perms`** (никаких сторонних брендов вроде `LuckyPerms`).
-- **Стилизация**: максимум штатных компонентов и классов **DaisyUI v5** (`drawer`, `navbar`, `menu`, `card`, `table`, `badge`, `modal`, `toast`, `dropdown`, `theme-controller`), без лишнего кастомного CSS.
-- **Никакого `Badge color`**: выбор цвета бейджей и отдельные цветовые поля у групп в UI и модели не используются.
-- **Шапка (`navbar`) и уведомления**:
-  - слева — бейдж/заголовок `Pumpkin Perms` и сразу справа от него блок `#save-actions`: кнопка `Save` и серая outline-кнопка `Reset` (`POST /discard`, перезагружает `db.json` и сбрасывает несохранённые правки; блок показывается **только** при `dirty == true`, при `dirty == true` выход со страницы блокируется через `beforeunload`);
-  - справа — `Audit Log` и выпадающее меню смены темы со всеми **35 встроенными темами DaisyUI** (с сохранением в `localStorage`);
-  - всплывающие уведомления (`#toast-region`) отображаются **справа сверху** (`toast-end toast-top`).
-- **Левая панель (Sidebar) и статистика**:
-  - в шапке (`navbar`) слева от логотипа на десктопе есть кнопка скрытия/показа левой панели (`#sidebar-toggle-btn`), состояние сохраняется в `localStorage` (`pumpkin_sidebar_collapsed`), а при скрытии панель полностью убирается (`display: none`), отдавая всю ширину редактору;
-  - в блоке статистики сверху (`Groups`, `Users`, `Nodes`) и у заголовков категорий `Groups`/`Users` отображаются иконки слева (`stroke="currentColor"`, цветом подписи `text-base-content/60`, высотой во весь блок заголовка и числа);
-  - при входе на сервер новые игроки автоматически добавляются в `db.json` и список `Users` (`PlayerJoinEvent`), при этом статус online/offline нигде не хранится и не отображается;
-  - в любой момент времени подсвечивается (`menu-active`) **строго один** текущий редактируемый элемент — либо выбранная группа, либо выбранный пользователь (при переходе на `Audit Log` подсветка снимается с обоих списков через `hx-swap-oob`);
-  - вместо крестика удаления рядом с элементами списка размещается кнопка настроек (иконка шестерёнки), открывающая `Group Settings` или `User Settings`;
-  - список `Primary Group` в модалке создания пользователя (`#create-user-primary-group`) всегда синхронизируется через `hx-swap-oob` при создании/удалении групп.
-- **Единые модальные окна настроек**:
-  - Настройки группы (`#group_settings_modal`): заголовок `{DisplayName} Settings` (с заглавной буквы, без бейджа `@name`); объединяет `Group Metadata`, `Inheritance (Parents)` (без `<none>` и без лишних заглушек; если нет ни родителей, ни доступных кандидатов, секция скрывается целиком) и `Delete Group` (с красной иконкой корзины).
-  - Настройки пользователя (`#user_settings_modal`): заголовок `{Username} Settings` (первая буква всегда заглавная, без бейджа); объединяет `Group Memberships` (текущая primary-группа всегда идёт первой зелёным бейджем с `(Primary)`, остальные — серыми; смена primary выполняется перетаскиванием нужного бейджа на первую позицию через `POST /users/{user}/groups/reorder` и подсказка о перетаскивании показывается только при > 1 группе; все группы включая `default` можно удалить; форма добавления показывается только когда есть доступные группы, без заглушек `<none>` или «All available groups are already assigned», а при полном отсутствии групп и кандидатов скрывается вся секция) и `Delete User` (с красной иконкой корзины).
-- **Отложенный Audit Log (`WebUI`)**:
-  - все правки из Web UI буферизуются в `pending_audit` и попадают в `Audit Log` (`db.json`) **только после нажатия `Save`**; при нажатии `Reset` (`POST /discard`) буфер очищается без сохранения мусора.
-- **Редакторы групп и пользователей (`Nodes` унифицированы)**:
-  - Заголовок группы показывает `DisplayName @name` и `Weight` / `Nodes` / `Parents` через отступы (`gap-4 opacity-70`, без разделителей `·`) и **без цветного бейджа слева**; заголовок пользователя оформлен симметрично: ник начинается строго по левому краю вровень с мета-строкой, `UUID` выведен в `badge-outline` справа от ника, а `Primary group` / `Groups` / `Direct nodes` — в тех же стилях и отступах (`gap-4 opacity-70`, значение primary жирным без бейджа). Справа — кнопка настроек.
-  - Карточка таблицы прав в обоих редакторах называется просто **`Nodes`** и использует общую функцию `render_permissions_table`: колонки строго в порядке **`Node | Value | Expiry | Context | Action`** с 3-ступенчатой сортировкой (`ppSortPermTable`: основное направление → обратное → выкл / исходный порядок по `data-orig-index`, в памяти сессии со сбросом при перезагрузке страницы).
-  - Значение `Value` переключается по клику (`true`/`false`), а в колонке `Action` используются иконки (красная корзина для удаления).
-  - Панель добавления прав (`render_bottom_add_bar`) прикреплена к нижней части экрана (`sticky bottom-0 w-full border-t`) для групп и пользователей: поддерживает мультивыбор нескольких прав в виде бейджей/чипов внутри поля, превращение введённой ноды по `Space` в бейдж с автоподсветкой в списке подсказок, а параметры `Expiry`, `Context` и `Value` размещены максимально компактно с иконками и подписями.
-- **Защита от XSS**: все пользовательские и хранимые строки перед вставкой в HTML обязательно пропускаются через `escape_html`, а сегменты URL — через `encode_segment`.
+- `src/lib.rs` — **Plugin entrypoint only**:
+  - Module declarations (`mod` / `pub mod`);
+  - `PumpkinPermsPlugin` and `PluginMetadata` (manifest `id = "perms"`, `authors = ["kotop21"]`, capabilities `network.tcp.bind` and `fs.write.data`);
+  - Delegates `on_load` / `on_unload` to `events::on_load` / `events::on_unload`;
+  - `pumpkin_plugin_api::register_plugin!(PumpkinPermsPlugin);`.
+  - **Forbidden** in `lib.rs`: command handlers, event listeners, HTTP routes, business logic, or helpers.
+- `src/events/` — **Event Manager** (`#[cfg(target_arch = "wasm32")]`):
+  - Single `on_load` (`load.rs`) and `on_unload` (`unload.rs`);
+  - Centralized listener registration in `events/mod.rs` (`register_events`);
+  - **One event per file** (`server_load.rs`, `player_join.rs`, `player_permission_check.rs`, etc.).
+- `src/commands/` — **Command Manager** (`#[cfg(target_arch = "wasm32")]`):
+  - Centralized permission registration (`perms:*`, `perms:admin`, `perms:use`, `perms:group.*`, `perms:command.*`, `perms:web.*`, default `Op(4)`) and shared reply helpers in `commands/mod.rs`;
+  - **One root command file** (`perms.rs` — `/perms`, `/perm`, `/p` bound to `perms:use`, subcommands `add`, `del`, `set`, `info`, `check`, `web` checking `perms:*` / `perms:group.<name>` with tab-completion; commands persist immediately, and chat replies start directly with `✔` success, `!` warn, `✖` error, or info without a `[Perms]` chat prefix).
+  - Commands only parse arguments, call `services/`, log with `[Perms]`, and reply to the sender.
+- `src/core/` — Pure domain layer decoupled from HTMX and Pumpkin commands:
+  - `models.rs` — `PermsDatabase`, `Group`, `UserRecord`, `PermissionNode`, `AuditEntry`, `DashboardStats`, validators (`validate_group_name`, `validate_permission_node`, `validate_username`, `normalize_context`), and `parse_expiry_spec`;
+  - `config.rs` — `PluginConfig` (`from_sources`, `load`, `load_with_env`; reads `config/perms.toml`, `<data_folder>/perms.toml`, `.env` in `dev-server`, and `PERMS_*` env vars; default `127.0.0.1:8080`);
+  - `error.rs` — unified `AppError` mapping to HTTP statuses and `CommandError` (`cfg(target_arch = "wasm32")`).
+- `src/services/` — Independent business logic:
+  - `storage.rs` — CRUD over `db.json`, thread-safe `Mutex`, atomic `.tmp` + `fs::rename` writes, cycle detection, real `expires_at` pruning, and `known_permissions()` (`perms:*` + `db.json` nodes + runtime-discovered nodes in `discovered_permissions.json`);
+  - `website.rs` — `WebsiteSnapshot` and WASM web server runtime (`init`, `start`, `stop`, `status`, `stop_on_unload`) polled via `SchedulerExt::schedule_repeating_task`.
+- `src/web/` — HTTP & UI layer:
+  - `http.rs` (`#[cfg(target_arch = "wasm32")]`) — non-blocking HTTP/1.1 server on WASI 0.2 sockets (`wasip2`);
+  - `router.rs` — Axum-style router (`HttpRequest` -> `HttpResponse`), returning HTML/OOB fragments (`HX-Reswap: none` on HTMX errors) or JSON (`/health`);
+  - `templates/layout.rs`, `templates/dashboard.rs` — HTML rendering with strict XSS escaping (`escape_html`, `encode_segment`).
+- `src/bin/dev_server.rs` — native dev runner + interactive REPL (`start [port]`, `stop`, `status`, `save`, `reload`, `player join <name>`, `help`, `quit`).
 
 ---
 
-## 6. Команды разработки, кеширование и политика сборок (`dev` vs `release`)
+## 3. WASM / WASI 0.2 Constraints (Mandatory)
 
-- **Правило №1 — По умолчанию всегда `dev`**:
-  - Повседневная разработка, проверка кода и дебаг UI/логики выполняются на нативном `dev`-профиле (`mise run check`, `mise run test`, `mise run dev`).
-  - Если всё-таки требуется проверить плагин внутри сервера Pumpkin в виде `.wasm`, собирать **только `dev`-билд** (`mise run build-dev` → `target/wasm32-wasip2/debug/pumpkin-perms.wasm`), а **не `release`**.
-- **Правило №2 — Не перекомпилировать и не подменять `.wasm` на каждом шаге**:
-  - **Запрещено** пересобирать `.wasm` (даже `dev`-билд) и тем более копировать/заменять `.wasm` в папку плагинов сервера после каждой мелкой правки. Делать это **только тогда, когда это действительно нужно** (для финальной проверки в сервере) или когда пользователь явно скажет.
-- **Правило №3 — `release` только по необходимости / запросу**:
-  - Релизную сборку (`mise run build-release`, `lto = true`, `opt-level = "s"`, `codegen-units = 1`, `strip = "debuginfo"`) запускать **исключительно** по прямому запросу пользователя или для финального релизного артефакта.
-- **Кеширование и ускорение `dev`-сборки**:
-  - В `Cargo.toml` и `.cargo/config.toml` включена инкрементальная компиляция (`incremental = true`), в `[profile.dev]` используется `debug = "line-tables-only"` (быстрый стек без тяжёлого DWARF), а в `[profile.dev.package."*"]` все внешние зависимости кешируются с `opt-level = 2` и `debug = false`.
-  - В `mise.toml` задачи автоматически подхватывают `sccache` (если установлен в системе) и динамически определяют `host`-таргет через `rustc -vV` без привязки к конкретной ОС/архитектуре.
-- **Доступные задачи из директории проекта**:
-  - `mise run check` — быстрая проверка типов на хосте без сборки `.wasm`.
-  - `mise run test` — запуск нативных тестов (`tests/integration.rs`) в кешируемом `dev`-профиле.
-  - `mise run dev` — запуск локального нативного `dev-server` (`http://127.0.0.1:8080`, например `--port 8081 --data ./dev-data`).
-  - `mise run build-dev` — быстрая инкрементальная `dev`-сборка `.wasm` (`wasm32-wasip2` debug).
-  - `mise run build-release` — оптимизированная `release`-сборка `.wasm` (только по запросу/релизу).
+1. **No `tokio` / `axum` / `actix-web` / `std::thread` in `.wasm`**:
+   - In `Cargo.toml`, `pumpkin-plugin-api` and `wasip2` belong only under `[target.'cfg(target_arch = "wasm32")'.dependencies]`, while `tracing-subscriber` belongs only under `[target.'cfg(not(target_arch = "wasm32"))'.dependencies]`.
+   - The HTTP server runs strictly non-blockingly inside Pumpkin's tick scheduler.
+2. **Never recursively lock `std::sync::Mutex`**:
+   - On `wasm32-wasip2`, re-locking an already-held `Mutex` on the same call stack panics (`cannot recursively acquire mutex`).
+   - In `tick_server()`, take `HttpServer` out of `RUNTIME` and drop the lock before calling `server.poll_once(&snapshot)`.
+   - `router::handle` receives `WebsiteSnapshot` and must never call `services::website`.
+   - Public functions in `services::storage` must never call each other (to avoid re-locking `STORAGE`).
+3. **WASI resource drop order**:
+   - In `ClientConn`, child streams `InputStream` and `OutputStream` must be dropped strictly **before** parent `TcpSocket`.
+4. **`cdylib` + `rlib` isolation**:
+   - `Cargo.toml` sets `crate-type = ["cdylib", "rlib"]` so `dev-server` and `tests/integration.rs` link directly against the library crate.
 
 ---
 
-## 7. Качество кода, переносимость и приватность
+## 4. Database (`db.json`) & Validation Rules
 
-- Придерживаться production-ready подхода: без дублирования логики (выносить общие фрагменты UI и валидации в единые функции), с понятным логированием через `tracing` и явной обработкой всех ошибок.
-- **Никакой привязки к локальному ПК и разработчику**: не хранить и не коммитить пути к внешним серверным папкам плагинов, домашние/абсолютные пути ОС, личные ники/имена в конфигах и тестах, жёстко зашитые host-триплы (`<arch>-<os>-<env>`) и локальные артефакты (`target/`, `dev-data/`, `.DS_Store`, `.env` исключены через `.gitignore`).
+- **Initial State**: On first startup (when `db.json` is absent), initialize a database with **one empty `default` group** (`weight: 0`, no permissions, parents, users, or seed fixtures).
+- **`default` Group Rules**:
+  - `default` cannot be deleted (`storage::delete_group` rejects it; `Group Settings` shows `Protected Group`); its inheritance starts empty.
+  - Group `prefix` and `suffix` fields are omitted everywhere (no PAPI/chat formatter).
+  - New users receive `default` initially, and admins may remove `default` via `User Settings -> Group Memberships` (when all groups are removed, `primary_group` becomes empty and `resolve_permission` checks only the user's real groups).
+- **Acyclic Inheritance**: `add_group_parent` must run `would_create_cycle` and reject cycles.
+- **Validation**: Web ports must be `1024..=65535`; group IDs, permission nodes, and usernames are strictly validated before state mutation. `Context` only accepts `global` and `world=<name>`. `Expiry` (`30s`, `15m`, `2h`, `7d`, `2w`, etc.) computes a real UNIX timestamp `expires_at`, and expired nodes are automatically ignored and pruned.
+
+---
+
+## 5. Web UI Rules (HTMX + DaisyUI)
+
+- **Branding**: Always use **`Pumpkin Perms`** (no third-party permission plugin names).
+- **Styling**: Prefer stock **DaisyUI v5** classes (`drawer`, `navbar`, `menu`, `card`, `table`, `badge`, `modal`, `toast`, `dropdown`, `theme-controller`) without bloat.
+- **No Badge Colors**: Groups have no color fields or badge color pickers.
+- **Navbar & Notifications**:
+  - Left: `Pumpkin Perms` title + `#save-actions` (`Save` + outline `Reset` -> `POST /discard`, shown **only** when `dirty == true`, guarded by `beforeunload`);
+  - Right: `Audit Log` and theme dropdown covering **all 35 built-in DaisyUI themes** (persisted in `localStorage`);
+  - Toasts (`#toast-region`) render top-right (`toast-end toast-top`).
+- **Sidebar & Stats**:
+  - Desktop sidebar toggle (`#sidebar-toggle-btn`) persists in `localStorage` (`pumpkin_sidebar_collapsed`) and collapses with `display: none` so the editor uses full width;
+  - Stats (`Groups`, `Users`, `Nodes`) and section headers show left icons (`stroke="currentColor"`, `text-base-content/60`);
+  - Joining players auto-register in `db.json` and `Users` (`PlayerJoinEvent`), with **no** online/offline tracking or status dot anywhere;
+  - Strictly one active item (`menu-active`) at a time (cleared on `Audit Log` via `hx-swap-oob`);
+  - List items show a settings gear button instead of an inline delete button;
+  - `#create-user-primary-group` stays synced via `hx-swap-oob` when groups are created/deleted.
+- **Settings Modals**:
+  - Group Settings (`#group_settings_modal`): `{DisplayName} Settings` (capitalized, no `@name` badge), combining `Group Metadata` (Display Name, Weight), `Inheritance (Parents)` (no `<none>`, hidden entirely if no parents and no candidates), and `Delete Group`.
+  - User Settings (`#user_settings_modal`): `{Username} Settings` (capitalized, no badge), combining `Group Memberships` (primary first as green `(Primary)` badge, others gray; drag-to-first-slot reorders via `POST /users/{user}/groups/reorder`; drag hint shown only when `> 1` group; add form shown only when candidates exist; entire section hidden if empty) and `Delete User`.
+- **Deferred Web UI Audit Log**:
+  - Web UI mutations buffer in `pending_audit` and flush to `Audit Log` (`db.json`) **only on `Save`**; `Reset` (`POST /discard`) discards them cleanly.
+- **Unified `Nodes` Editors & XSS Safety**:
+  - Group and user headers follow matching alignment/spacing (`gap-4 opacity-70`, no `·` separators); both tables are titled `Nodes` with columns `Node | Value | Expiry | Context | Action` and 3-state client sorting (`ppSortPermTable`, session-only);
+  - Sticky bottom add bar (`render_bottom_add_bar`) supports multi-node chip input (`Space` / click), `<datalist>` context presets (`global`, `world=*`), and compact `Expiry` / `Context` / `Value` controls;
+  - All user/stored text must pass through `escape_html` and URL segments through `encode_segment`.
+
+---
+
+## 6. Build, CI/CD & Dev Policy (`dev` vs `release`)
+
+- **Rule #1 — `dev` by default**: Routine checks, tests, and local debugging run natively (`mise run check`, `mise run test`, `mise run dev`). For local server smoke-testing, prefer `mise run build-dev`.
+- **Rule #2 — Do not rebuild/copy `.wasm` on every tiny edit**: Only rebuild `.wasm` when verifying in Pumpkin or when explicitly requested.
+- **Rule #3 — `release` only when needed**: Size-optimized release builds (`mise run build-release`, `lto = true`, `opt-level = "s"`, `codegen-units = 1`, `strip = "debuginfo"`) run on explicit request or via tag CI.
+- **GitHub Actions Workflows**:
+  - `.github/workflows/ci.yml`: Runs on every branch push and pull request; executes native tests (`cargo test`), builds `wasm32-wasip2`, and prints plugin & `pumpkin-plugin-api` versions in the step summary.
+  - `.github/workflows/release.yml`: Triggers on pushing a `v*` tag (`v1.0.0`, etc.); runs tests, builds release `pumpkin-perms.wasm` + `.sha256`, and **always creates a Draft GitHub Release** titled with the tag and `pumpkin-plugin-api` version, listing `## Build` info and `## Changes` (every commit subject with a clickable commit hash link).
+- **Available `mise` tasks**:
+  - `mise run check` — fast native typecheck without `.wasm` build;
+  - `mise run test` — run isolated native integration tests (`tests/integration.rs`);
+  - `mise run dev` — launch native `dev-server` (`http://127.0.0.1:8080`, supports `.env`);
+  - `mise run build-dev` — fast incremental WASI 0.2 debug build;
+  - `mise run build-release` — optimized WASI 0.2 release build;
+  - `mise run set-api <ver>` — update `pumpkin-plugin-api` version in `Cargo.toml` and `Cargo.lock`.
+
+---
+
+## 7. Git & Commit Conventions
+
+- **Meaningful Conventional Commits**: Every commit message must clearly summarize *what* changed and *why* using Conventional Commits:
+  - `feat(scope): ...` — new feature or capability
+  - `fix(scope): ...` — bug fix
+  - `refactor(scope): ...` — code restructuring without behavior change
+  - `build(scope): ...` — Cargo, WASI target, or build script changes
+  - `ci(scope): ...` — GitHub Actions workflows and automation
+  - `docs(scope): ...` — README, AGENTS, CONTRIBUTING, NOTICE updates
+  - `test(scope): ...` — test suite additions or improvements
+  - `chore(scope): ...` — repo hygiene, `.gitignore`, formatting
+- **Avoid vague titles**: Never commit generic messages like `"update"`, `"fix"`, `"wip"`, or `"changes"`, because tag release changelogs (`## Changes`) are generated directly from commit titles. Keep commits small, focused, and easy to revert.
+
+---
+
+## 8. Code Quality, Portability & Privacy
+
+- Follow production-ready engineering: avoid duplicated logic, log clearly with `[Perms]` via `tracing` in runtime/console logs, and handle errors explicitly.
+- **Zero machine/developer coupling**: Never store or commit external server plugin paths, OS home directories, private usernames/keys/tokens, hardcoded host triples (`<arch>-<os>-<env>`), or local build/runtime artifacts (`target/`, `dist/`, `dev-data/`, `.DS_Store`, `.env` are excluded via `.gitignore`).
