@@ -117,14 +117,15 @@ The project follows a modular Bukkit-style structure where infrastructure, event
 - **Rule #3 — `release` only when needed**: Size-optimized release builds (`mise run build-release`, `lto = true`, `opt-level = "s"`, `codegen-units = 1`, `strip = "debuginfo"`) run on explicit request or via tag CI.
 - **GitHub Actions Workflows**:
   - `.github/workflows/ci.yml`: Runs on every branch push and pull request; executes native tests (`cargo test`), builds `wasm32-wasip2`, and prints plugin & `pumpkin-plugin-api` versions in the step summary.
-  - `.github/workflows/release.yml`: Triggers on pushing a `v*` tag (`v1.0.0`, etc.); runs tests, builds release `pumpkin-perms.wasm` + `.sha256`, and **always creates a Draft GitHub Release** titled with the tag and `pumpkin-plugin-api` version, listing `## Build` info and `## Changes` (every commit subject with a clickable commit hash link).
+  - `.github/workflows/release.yml`: Triggers on pushing a `v*` tag (`v1.0.0`, etc.), verifies `tag == v<Cargo.toml version>`, runs tests, builds release `pumpkin-perms.wasm` + `.sha256`, and **always creates a Draft GitHub Release** titled with the tag and `pumpkin-plugin-api` version, listing `## Build` info and `## Changes` (every commit subject with a clickable commit hash link).
 - **Available `mise` tasks**:
   - `mise run check` — fast native typecheck without `.wasm` build;
   - `mise run test` — run isolated native integration tests (`tests/integration.rs`);
   - `mise run dev` — launch native `dev-server` (`http://127.0.0.1:8080`, supports `.env`);
   - `mise run build-dev` — fast incremental WASI 0.2 debug build;
   - `mise run build-release` — optimized WASI 0.2 release build;
-  - `mise run set-api <ver>` — update `pumpkin-plugin-api` version in `Cargo.toml` and `Cargo.lock`.
+  - `mise run set-api <ver>` — update `pumpkin-plugin-api` version in `Cargo.toml` and `Cargo.lock`;
+  - `mise run release <ver>` — strip `v`, set `Cargo.toml` `version`, update `Cargo.lock`, run tests, commit `chore(release): v<ver>`, and create annotated tag `v<ver>`.
 
 ---
 

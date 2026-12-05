@@ -54,6 +54,15 @@ jobs:
           print(f"api_short={api_short}")
           PY
 
+      - name: Verify tag matches Cargo.toml version
+        shell: bash
+        run: |
+          EXPECTED_TAG="v${{ steps.versions.outputs.crate_version }}"
+          if [ "${GITHUB_REF_NAME}" != "${EXPECTED_TAG}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match Cargo.toml version ${{ steps.versions.outputs.crate_version }} (expected ${EXPECTED_TAG}). Run 'mise run release ${GITHUB_REF_NAME}'."
+            exit 1
+          fi
+
       - name: Run native tests
         run: |
           HOST_TARGET="$(rustc -vV | awk '/^host:/ {print $2}')"

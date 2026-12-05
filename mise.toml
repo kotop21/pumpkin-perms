@@ -44,3 +44,7 @@ cp target/wasm32-wasip2/release/pumpkin_perms.wasm target/wasm32-wasip2/release/
 [tasks.set-api]
 description = "Update pumpkin-plugin-api version in Cargo.toml and Cargo.lock"
 run = "sh scripts/set-api.sh"
+
+[tasks.release]
+description = "Sync Cargo.toml version, run tests, commit, and create annotated vX.Y.Z tag"
+run = "sh scripts/release.sh"

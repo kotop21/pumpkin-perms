@@ -42,7 +42,7 @@ target/wasm32-wasip2/release/pumpkin-perms.wasm
 ## Releases & CI
 
 - **CI** (`.github/workflows/ci.yml`): runs native tests and WASI 0.2 build checks on every branch commit and pull request.
-- **Release Draft** (`.github/workflows/release.yml`): pushing a `v*` tag (e.g. `v1.0.0`) builds the release `.wasm` and creates a **Draft** GitHub Release titled with the tag and `pumpkin-plugin-api` version, including a commit changelog.
+- **Release Draft** (`.github/workflows/release.yml`): prepare a release locally with `mise run release 1.0.0` (syncs `Cargo.toml` + `Cargo.lock`, runs tests, commits, and creates tag `v1.0.0`), then run `git push origin main --tags` to build `pumpkin-perms.wasm` and create a **Draft** GitHub Release titled with the tag and `pumpkin-plugin-api` version.
 
 ## License
 
