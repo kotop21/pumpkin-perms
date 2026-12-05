@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - '**'
+  pull_request:
+    branches:
+      - '**'
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test-and-build:
+    name: Test & Build (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: wasm32-wasip2
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip2
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Read plugin & Pumpkin API versions
+        id: versions
+        shell: bash
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import tomllib
+          from pathlib import Path
+
+          cargo = tomllib.loads(Path("Cargo.toml").read_text(encoding="utf-8"))
+          crate_ver = cargo["package"]["version"]
+
+          api_full = "unknown"
+          lock_path = Path("Cargo.lock")
+          if lock_path.exists():
+              lock = tomllib.loads(lock_path.read_text(encoding="utf-8"))
+              for pkg in lock.get("package", []):
+                  if pkg.get("name") == "pumpkin-plugin-api":
+                      api_full = pkg.get("version", "unknown")
+                      break
+          api_short = api_full.split("+", 1)[0]
+          print(f"crate_version={crate_ver}")
+          print(f"api_full={api_full}")
+          print(f"api_short={api_short}")
+          PY
+
+      - name: Run native tests
+        run: |
+          HOST_TARGET="$(rustc -vV | awk '/^host:/ {print $2}')"
+          cargo test --target "$HOST_TARGET"
+
+      - name: Build WASI 0.2 plugin
+        run: cargo build --lib
+
+      - name: Publish build summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "### CI Build Info"
+            echo "- **Plugin Version**: \`${{ steps.versions.outputs.crate_version }}\`"
+            echo "- **Pumpkin Plugin API**: \`${{ steps.versions.outputs.api_full }}\` (\`${{ steps.versions.outputs.api_short }}\`)"
+            echo "- **Target**: \`wasm32-wasip2\`"
+          } >> "$GITHUB_STEP_SUMMARY"

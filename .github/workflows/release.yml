@@ -1,0 +1,136 @@
+name: Release Draft
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  release:
+    name: Build & Draft Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip2
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Read plugin & Pumpkin API versions
+        id: versions
+        shell: bash
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import tomllib
+          from pathlib import Path
+
+          cargo = tomllib.loads(Path("Cargo.toml").read_text(encoding="utf-8"))
+          crate_ver = cargo["package"]["version"]
+
+          api_full = "unknown"
+          lock_path = Path("Cargo.lock")
+          if lock_path.exists():
+              lock = tomllib.loads(lock_path.read_text(encoding="utf-8"))
+              for pkg in lock.get("package", []):
+                  if pkg.get("name") == "pumpkin-plugin-api":
+                      api_full = pkg.get("version", "unknown")
+                      break
+          api_short = api_full.split("+", 1)[0]
+          print(f"crate_version={crate_ver}")
+          print(f"api_full={api_full}")
+          print(f"api_short={api_short}")
+          PY
+
+      - name: Run native tests
+        run: |
+          HOST_TARGET="$(rustc -vV | awk '/^host:/ {print $2}')"
+          cargo test --target "$HOST_TARGET"
+
+      - name: Build release WASI 0.2 artifact
+        run: |
+          cargo build --lib --release
+          mkdir -p dist
+          cp target/wasm32-wasip2/release/pumpkin_perms.wasm dist/pumpkin-perms.wasm
+          (cd dist && sha256sum pumpkin-perms.wasm > pumpkin-perms.wasm.sha256)
+
+      - name: Generate release notes
+        shell: bash
+        env:
+          API_FULL: ${{ steps.versions.outputs.api_full }}
+          CRATE_VERSION: ${{ steps.versions.outputs.crate_version }}
+        run: |
+          python3 - <<'PY' > /tmp/release_notes.md
+          import os
+          import subprocess
+
+          tag = os.environ["GITHUB_REF_NAME"]
+          crate_ver = os.environ["CRATE_VERSION"]
+          api_full = os.environ["API_FULL"]
+          server_url = os.environ["GITHUB_SERVER_URL"]
+          repo = os.environ["GITHUB_REPOSITORY"]
+
+          prev = subprocess.run(
+              ["git", "describe", "--tags", "--abbrev=0", f"{tag}^"],
+              capture_output=True,
+              text=True,
+          )
+          prev_tag = prev.stdout.strip() if prev.returncode == 0 else ""
+          rev_range = f"{prev_tag}..{tag}" if prev_tag else tag
+
+          log = subprocess.run(
+              ["git", "log", "--no-merges", "--format=%H%x1f%h%x1f%s", rev_range],
+              capture_output=True,
+              text=True,
+              check=True,
+          )
+
+          print("## Build")
+          print(f"- **Plugin**: `{tag}` (`Cargo.toml`: `{crate_ver}`)")
+          print(f"- **Pumpkin Plugin API**: `{api_full}`")
+          print("- **Target**: `wasm32-wasip2` (WASI 0.2)")
+          print("")
+          print("## Changes")
+
+          lines = [line for line in log.stdout.splitlines() if line.strip()]
+          if not lines:
+              print("- No commits recorded.")
+          else:
+              for line in lines:
+                  full_sha, short_sha, subject = line.split("\x1f", 2)
+                  print(f"- {subject} ([{short_sha}]({server_url}/{repo}/commit/{full_sha}))")
+          PY
+
+      - name: Create Draft GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            dist/pumpkin-perms.wasm \
+            dist/pumpkin-perms.wasm.sha256 \
+            --draft \
+            --title "Pumpkin Perms ${GITHUB_REF_NAME} (API ${{ steps.versions.outputs.api_short }})" \
+            --notes-file /tmp/release_notes.md
+
+      - name: Publish release summary
+        shell: bash
+        run: |
+          {
+            echo "### Release Draft Created"
+            echo "- **Title**: \`Pumpkin Perms ${GITHUB_REF_NAME} (API ${{ steps.versions.outputs.api_short }})\`"
+            echo "- **Crate Version**: \`${{ steps.versions.outputs.crate_version }}\`"
+            echo "- **Pumpkin Plugin API**: \`${{ steps.versions.outputs.api_full }}\`"
+            echo "- **Artifact**: \`pumpkin-perms.wasm\`"
+          } >> "$GITHUB_STEP_SUMMARY"
