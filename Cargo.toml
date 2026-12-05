@@ -2,7 +2,7 @@
 name = "pumpkin-perms"
 version = "1.0.0"
 edition = "2024"
-authors = ["Victor"]
+authors = ["kotop21"]
 license = "Apache-2.0"
 description = "Pumpkin Perms web console & granular permissions manager"
 
